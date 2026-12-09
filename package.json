@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "latest",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
