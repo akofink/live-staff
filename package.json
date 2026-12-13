@@ -25,12 +25,12 @@
     "@vitejs/plugin-react": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "vexflow": "^5.0.0",
+    "vexflow": "^5.11.0",
     "vite": "latest"
   },
   "devDependencies": {
     "@eslint/js": "latest",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
