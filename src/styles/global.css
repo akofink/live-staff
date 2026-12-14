@@ -671,6 +671,13 @@ h2 {
     margin-top: 0.15rem;
   }
 
+  .listening-control,
+  .live-workspace,
+  .history-export,
+  .preferences {
+    margin-top: 0.5rem;
+  }
+
   .listening-control {
     grid-template-columns: 1fr;
     gap: 0.35rem;
@@ -728,6 +735,7 @@ h2 {
   .staff-display figcaption {
     font-size: 0.68rem;
     flex-wrap: wrap;
+    row-gap: 0.25rem;
   }
 
   .history-spacing {

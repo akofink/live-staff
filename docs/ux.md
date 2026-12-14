@@ -33,6 +33,7 @@ The control names CSV, JSON, and plain-text formats, states that timing is obser
 ## Responsive Behavior
 
 The persistent grand staff and primary control must remain prominent on a 320 px wide phone.
+At 390 by 844 CSS pixels, the idle screen shows the title, Start listening, grand staff, detected pitch, and collapsed Setup summary in full without scrolling.
 Secondary detail may stack beneath the staff rather than compete with it.
 The staff history fits the available width without horizontal page scrolling.
 Desktop and tablet layouts may place settings or privacy details beside the main notation.
