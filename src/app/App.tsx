@@ -91,6 +91,17 @@ export function App() {
     };
   }, []);
 
+  const hasCompletedHistory = historyEvents[0]?.endMs !== undefined;
+  useEffect(() => {
+    if (listeningState !== "listening" || !hasCompletedHistory) return;
+
+    // Age completed marks even when the detector keeps returning the same pitch.
+    const timer = window.setInterval(() => {
+      setHistoryNowMs(listeningClock.current.now(performance.now()));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [hasCompletedHistory, listeningState]);
+
   function listeningNow(timestamp = performance.now()) {
     return listeningClock.current.now(timestamp);
   }
