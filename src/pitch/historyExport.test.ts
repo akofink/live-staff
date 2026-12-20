@@ -70,6 +70,14 @@ describe("buildHistoryExport", () => {
     expect(document.disclaimer).toBe(historyExportDisclaimer);
   });
 
+  it("rounds times to tenths of a millisecond", () => {
+    const events = [{ concertMidi: 60, onsetMs: 122.39999997615814, endMs: 855.5000000000001 }, { concertMidi: 62, onsetMs: 855.5000000000001, endMs: undefined }];
+    const [closed, open] = buildHistoryExport(context({ events, nowMs: 900.3000000119209 })).events;
+
+    expect(closed).toMatchObject({ onsetMs: 122.4, endMs: 855.5, durationMs: 733.1 });
+    expect(open).toMatchObject({ onsetMs: 855.5, durationMs: 44.8 });
+  });
+
   it("recomputes written pitch from the current instrument without changing concert MIDI", () => {
     const events: readonly PitchHistoryEvent[] = [{ concertMidi: 60, onsetMs: 0, endMs: 200 }];
     const concert = buildHistoryExport(context({ events }));

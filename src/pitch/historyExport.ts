@@ -78,6 +78,10 @@ function quantizeHz(frequencyHz: number): number {
   return Math.round(frequencyHz * 1e6) / 1e6;
 }
 
+function roundMs(milliseconds: number): number {
+  return Math.round(milliseconds * 10) / 10;
+}
+
 function csvField(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
@@ -93,7 +97,8 @@ function toExportEvent(
 ): HistoryExportEvent {
   const written = toDisplayPitch(event.concertMidi, "written", context.instrument);
   const sounding = event.endMs === undefined;
-  const endMs = sounding ? undefined : event.endMs;
+  const onsetMs = roundMs(event.onsetMs);
+  const endMs = event.endMs === undefined ? undefined : roundMs(event.endMs);
   return {
     concertMidi: event.concertMidi,
     concertPitch: midiToNoteName(event.concertMidi),
@@ -101,9 +106,9 @@ function toExportEvent(
     writtenPitch: written.name,
     frequencyHz: quantizeHz(midiToFrequency(event.concertMidi, a4Hz)),
     cents: 0,
-    onsetMs: event.onsetMs,
+    onsetMs,
     endMs,
-    durationMs: Math.max(0, (endMs ?? context.nowMs) - event.onsetMs),
+    durationMs: Math.max(0, roundMs((endMs ?? context.nowMs) - onsetMs)),
     sounding,
   };
 }

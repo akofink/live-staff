@@ -259,7 +259,7 @@ export class MicrophoneCapture {
             scheduleFrame();
             onLifecycle({ state: "running" });
           } catch {
-            throw new AudioCaptureError("start-failed", "Microphone audio is paused. Resume it to continue.");
+            throw new AudioCaptureError("start-failed", "Microphone audio could not resume. Start listening again.");
           }
         },
         setSignalMonitor: (handler, lowPower = false) => {

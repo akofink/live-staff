@@ -283,6 +283,8 @@ export function App() {
         return;
       }
       transition("listening", `Listening locally at ${session.current.sampleRate} Hz.`);
+      // The visibility change may have arrived while there was no session to pause.
+      if (document.visibilityState === "hidden") session.current.pause("background");
     } catch (error) {
       if (currentOperation !== operation.current || (error instanceof AudioCaptureError && error.code === "start-canceled")) return;
       resetSessionTransients();

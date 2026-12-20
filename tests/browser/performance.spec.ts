@@ -1072,3 +1072,21 @@ test("loads without a failed request", async ({ page }) => {
   const href = await page.locator('link[rel="icon"]').getAttribute("href", { timeout: 1_000 });
   expect((await page.request.get(new URL(href!, page.url()).href)).headers()["content-type"]).toBe("image/svg+xml");
 });
+
+test("starts paused when the page was hidden during the permission prompt", async ({ page }) => {
+  await openWithSyntheticTone(page, 220);
+  await page.evaluate(() => {
+    const getUserMedia = navigator.mediaDevices.getUserMedia;
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: (constraints: MediaStreamConstraints) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        return getUserMedia(constraints);
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await expect(page.locator("#listening-status")).toHaveText("Listening paused while the page was in the background. Resume listening to continue.");
+  await expect(page.getByRole("button", { name: "Resume listening" })).toBeVisible();
+});
