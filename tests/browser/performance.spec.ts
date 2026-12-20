@@ -396,9 +396,11 @@ test("resumes a suspended context and recovers repeatedly from simulated device 
   for (const expectedRequests of [2, 3]) {
     await page.evaluate(() => (window as typeof window & { endTrack(): void }).endTrack());
     await expect(page.getByText("The microphone disconnected. Connect it and try again.")).toBeVisible();
-    const frozenNotation = await page.locator(".staff-graphic").innerHTML();
+    // A redraw of the same notation gets new generated ids.
+    const notation = async () => (await page.locator(".staff-graphic").innerHTML()).replace(/ id="vf-[^"]*"/g, "");
+    const frozenNotation = await notation();
     await page.waitForTimeout(200);
-    expect(await page.locator(".staff-graphic").innerHTML()).toBe(frozenNotation);
+    expect(await notation()).toBe(frozenNotation);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export history" }).click(),
