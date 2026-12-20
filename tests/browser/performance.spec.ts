@@ -331,6 +331,58 @@ test("can stop a paused microphone session after returning to the page", async (
   expect(await trackState()).toBe("ended");
 });
 
+for (const order of ["a device change", "a context suspension"] as const) {
+  test(`keeps a changed-input pause through a late running event, starting with ${order}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      class CaptureContext extends EventTarget {
+        static current: CaptureContext | undefined;
+        readonly sampleRate = 48_000;
+        state: AudioContextState = "running";
+        constructor() { super(); CaptureContext.current = this; }
+        createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+        createAnalyser() { return { fftSize: 4_096, getFloatTimeDomainData() {}, disconnect() {} }; }
+        close() { this.state = "closed"; return Promise.resolve(); }
+        change(state: AudioContextState) { this.state = state; this.dispatchEvent(new Event("statechange")); }
+      }
+      let deviceId = "first";
+      const track = Object.assign(new EventTarget(), {
+        readyState: "live" as MediaStreamTrackState,
+        stop() { this.readyState = "ended"; },
+        getSettings: () => ({ deviceId }),
+      });
+      Object.defineProperty(window, "AudioContext", { configurable: true, value: CaptureContext });
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        configurable: true,
+        value: () => Promise.resolve({ getTracks: () => [track], getAudioTracks: () => [track] }),
+      });
+      Object.assign(window, {
+        changeDevice: () => {
+          deviceId = "second";
+          navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+        },
+        changeContext: (state: AudioContextState) => CaptureContext.current?.change(state),
+      });
+    });
+
+    type DeviceWindow = typeof window & { changeDevice(): void; changeContext(state: AudioContextState): void };
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start listening" }).click();
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    if (order === "a context suspension") {
+      await page.evaluate(() => (window as DeviceWindow).changeContext("suspended"));
+    }
+    await page.evaluate(() => (window as DeviceWindow).changeDevice());
+    const resume = page.getByRole("button", { name: "Resume listening" });
+    await expect(resume).toBeVisible();
+    await page.evaluate(() => (window as DeviceWindow).changeContext("running"));
+    await expect(resume).toBeVisible();
+    await expect(page.getByText("The microphone route changed. Resume listening to continue.")).toBeVisible();
+    await resume.click();
+    await expect(resume).toBeHidden();
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+  });
+}
+
 test("resumes a suspended context and recovers repeatedly from simulated device loss", async ({ page }) => {
   await page.addInitScript(() => {
     const state = { requests: 0, stops: 0, closes: 0, resumes: 0 };
