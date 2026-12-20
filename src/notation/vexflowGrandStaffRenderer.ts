@@ -1,8 +1,11 @@
-import { Accidental, Renderer, Stave, StaveConnector, StaveNote, TickContext } from "vexflow/bravura";
+import { Accidental, Renderer, Stave, StaveConnector, StaveNote, TickContext } from "vexflow/core";
 import type { AccidentalPreference } from "../instruments/instruments";
 import type { PitchHistoryEvent } from "../pitch/pitchHistory";
 import type { ActiveStaff } from "./staffRouter";
+import { musicFontReady } from "./musicFont/musicFont";
 import { layoutStaffHistory, type StaffHistoryMark, type StaffHistorySpacing } from "./staffHistoryLayout";
+
+export { musicFontReady };
 
 // Leave room below the bass staff for ledger-line pitches down to A1 (55 Hz).
 const staffHeight = 215;

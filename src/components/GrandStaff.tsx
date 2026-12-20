@@ -12,7 +12,11 @@ type GrandStaffRenderer = typeof import("../notation/vexflowGrandStaffRenderer")
 let rendererModule: Promise<GrandStaffRenderer> | undefined;
 
 function loadVexflowRenderer(): Promise<GrandStaffRenderer> {
-  rendererModule ??= import("../notation/vexflowGrandStaffRenderer");
+  // Draw only once the music font can be measured. A font that fails to load shows the staff error.
+  rendererModule ??= import("../notation/vexflowGrandStaffRenderer").then(async (renderer) => {
+    await renderer.musicFontReady;
+    return renderer;
+  });
   return rendererModule;
 }
 
