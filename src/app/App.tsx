@@ -308,6 +308,16 @@ export function App() {
     );
   }
 
+  function clearRoomCalibration() {
+    // A finished or running calibration no longer applies, so the status must not keep claiming it.
+    if (roomCalibrationStateRef.current !== "idle" && listeningStateRef.current === "listening") {
+      setMessage("The filter change cleared room noise calibration. Calibrate again if needed.");
+    }
+    roomNoiseGate.current.reset();
+    roomCalibrationStateRef.current = "idle";
+    setRoomCalibrationState("idle");
+  }
+
   const selectedInstrumentOption = instrumentOptions.find(
     (instrument) => instrument.id === preferences.instrumentId,
   )!;
@@ -547,16 +557,12 @@ export function App() {
               filtersBypassed.current = bypassed;
               setFilterBypass(bypassed);
               inputFilterChain.current.configure(inputFilters.current, bypassed);
-              roomNoiseGate.current.reset();
               stabilizer.current.reset();
-              roomCalibrationStateRef.current = "idle";
-              setRoomCalibrationState("idle");
+              clearRoomCalibration();
             }} onChange={(bands: readonly InputFilterBand[]) => {
               inputFilterChain.current.reset();
-              roomNoiseGate.current.reset();
               stabilizer.current.reset();
-              roomCalibrationStateRef.current = "idle";
-              setRoomCalibrationState("idle");
+              clearRoomCalibration();
               updatePreferences({ inputFilters: bands });
             }} />
             <button
