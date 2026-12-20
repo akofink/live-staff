@@ -232,7 +232,8 @@ export class MicrophoneCapture {
         scheduleFrame();
       }
       function pause(reason: NonNullable<typeof pauseReason>) {
-        if (stopped || pauseReason) return;
+        // Only a context suspension may recover on its own, so any other reason replaces it.
+        if (stopped || (pauseReason && (pauseReason !== "audio-context" || reason === "audio-context"))) return;
         pauseReason = reason;
         if (frameHandle !== undefined) {
           cancelFrame(frameHandle);
