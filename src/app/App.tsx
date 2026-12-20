@@ -164,6 +164,17 @@ export function App() {
     );
   }
 
+  async function stopListening() {
+    const activeSession = session.current;
+    if (!activeSession) return;
+    operation.current += 1;
+    session.current = undefined;
+    resetSessionTransients();
+    endHistoryNote();
+    await activeSession.stop();
+    transition("idle", "Listening stopped. Microphone resources were released.");
+  }
+
   async function toggleListening() {
     if (listeningStateRef.current === "starting") {
       operation.current += 1;
@@ -180,6 +191,7 @@ export function App() {
       } catch (error) {
         if (session.current !== interruptedSession) return;
         await capture.current?.stop();
+        if (session.current !== interruptedSession) return;
         session.current = undefined;
         endHistoryNote();
         transition("error", error instanceof AudioCaptureError ? error.message : "Microphone audio could not resume. Try again.");
@@ -188,15 +200,11 @@ export function App() {
     }
 
     if (session.current) {
-      operation.current += 1;
-      const activeSession = session.current;
-      session.current = undefined;
-      resetSessionTransients();
-      endHistoryNote();
-      await activeSession.stop();
-      transition("idle", "Listening stopped. Microphone resources were released.");
+      await stopListening();
       return;
     }
+
+    if (listeningStateRef.current === "interrupted" || listeningStateRef.current === "listening") return;
 
     const currentOperation = ++operation.current;
     transition("starting", "Requesting microphone access...");
@@ -357,20 +365,27 @@ export function App() {
         </header>
         <section className="listening-control" aria-label="Listening control">
           <p className="signal-label">Input</p>
-          <button
-            type="button"
-            onClick={() => void toggleListening()}
-            aria-describedby="listening-status"
-          >
-            <span className="listen-indicator" aria-hidden="true" />
-            {listeningState === "starting"
-              ? "Cancel starting"
-              : listeningState === "listening"
-                ? "Stop listening"
-                : listeningState === "interrupted"
-                  ? "Resume listening"
-                  : "Start listening"}
-          </button>
+          <div className="listening-actions">
+            <button
+              type="button"
+              onClick={() => void toggleListening()}
+              aria-describedby="listening-status"
+            >
+              <span className="listen-indicator" aria-hidden="true" />
+              {listeningState === "starting"
+                ? "Cancel starting"
+                : listeningState === "listening"
+                  ? "Stop listening"
+                  : listeningState === "interrupted"
+                    ? "Resume listening"
+                    : "Start listening"}
+            </button>
+            {listeningState === "interrupted" && (
+              <button type="button" onClick={() => void stopListening()} aria-describedby="listening-status">
+                Stop listening
+              </button>
+            )}
+          </div>
           <p
             id="listening-status"
             className="status"
