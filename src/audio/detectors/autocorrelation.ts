@@ -30,7 +30,8 @@ export function detectPitch(
   }
 
   const minimumLag = Math.floor(sampleRate / settings.maximumFrequencyHz);
-  const maximumLag = Math.min(Math.floor(sampleRate / settings.minimumFrequencyHz), frame.length - 2);
+  // A peak needs a neighbor on each side, so search one lag past the longest period.
+  const maximumLag = Math.min(Math.ceil(sampleRate / settings.minimumFrequencyHz) + 1, frame.length - 2);
   const correlations: number[] = [];
 
   for (let lag = minimumLag; lag <= maximumLag; lag += 1) {

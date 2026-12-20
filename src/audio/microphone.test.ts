@@ -229,6 +229,27 @@ describe("MicrophoneCapture", () => {
     await session.stop();
   });
 
+  it("says to start again when audio cannot resume", async () => {
+    let state: AudioContextState = "running";
+    const browser: AudioCaptureDependencies = {
+      ...dependencies(),
+      createAudioContext: vi.fn(() => ({
+        get state() { return state; },
+        sampleRate: 48_000,
+        createMediaStreamSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+        createAnalyser: () => ({ fftSize: 4_096, disconnect: vi.fn() }),
+        close: vi.fn().mockResolvedValue(undefined),
+        resume: vi.fn().mockRejectedValue(new Error("blocked")),
+      })) as unknown as () => AudioContext,
+    };
+
+    const session = await new MicrophoneCapture(browser).start(vi.fn());
+    state = "suspended";
+
+    await expect(session.resume()).rejects.toThrow("Microphone audio could not resume. Start listening again.");
+    await session.stop();
+  });
+
   it("treats an ended track as terminal and releases every resource once", async () => {
     let ended: (() => void) | undefined;
     const stopTrack = vi.fn();

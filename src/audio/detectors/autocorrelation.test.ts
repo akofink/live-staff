@@ -27,6 +27,11 @@ describe("detectPitch", () => {
     expect(detectPitch(sineWave(261.63), 48_000)?.frequencyHz).toBeCloseTo(261.63, 0);
   });
 
+  it.each([44_100, 48_000])("detects A1 at the bottom of the range at %i Hz", (sampleRate) => {
+    expect(detectPitch(sineWave(55, sampleRate), sampleRate)?.frequencyHz).toBeCloseTo(55, 0);
+    expect(detectPitch(harmonicWave(55, sampleRate), sampleRate)?.frequencyHz).toBeCloseTo(55, 0);
+  });
+
   it("suppresses silence", () => {
     expect(detectPitch(new Float32Array(4_096), 48_000)).toBeNull();
   });
