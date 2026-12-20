@@ -11,7 +11,9 @@ const calls = {
   tickX: vi.fn(),
 };
 
-vi.mock("vexflow/bravura", () => {
+vi.mock("./musicFont/musicFont", () => ({ musicFontReady: Promise.resolve() }));
+
+vi.mock("vexflow/core", () => {
   class Renderer {
     static Backends = { SVG: "svg" };
     resize(): void {}

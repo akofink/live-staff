@@ -1,3 +1,4 @@
+import { build } from "vite";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -1141,6 +1142,45 @@ test("starts paused when the page was hidden during the permission prompt", asyn
   await page.getByRole("button", { name: "Start listening" }).click();
   await expect(page.locator("#listening-status")).toHaveText("Listening paused while the page was in the background. Resume listening to continue.");
   await expect(page.getByRole("button", { name: "Resume listening" })).toBeVisible();
+});
+
+test("draws every staff glyph from the shipped music font subset", async ({ page }) => {
+  const bundle = await build({
+    configFile: false,
+    logLevel: "silent",
+    build: {
+      write: false,
+      lib: { entry: "src/notation/vexflowGrandStaffRenderer.ts", formats: ["iife"], name: "staffRenderer" },
+    },
+  });
+  const [{ output }] = bundle as Extract<typeof bundle, unknown[]>;
+  await page.goto("/");
+  await page.addScriptTag({ content: output[0].code });
+  const drawn = await page.evaluate(async () => {
+    const { renderGrandStaff, musicFontReady } = (window as unknown as {
+      staffRenderer: typeof import("../../src/notation/vexflowGrandStaffRenderer");
+    }).staffRenderer;
+    await musicFontReady;
+    const element = document.createElement("div");
+    document.body.append(element);
+    const codepoints = new Set<number>();
+    for (const preference of ["sharp", "flat"] as const) {
+      for (let midi = 0; midi <= 127; midi += 1) {
+        // The altered note followed by its natural covers cancellation signs.
+        const history = [midi, midi - 1, midi + 1, midi].map((concertMidi, index) =>
+          ({ concertMidi, onsetMs: index * 100, endMs: index * 100 + 50 }));
+        renderGrandStaff(element, undefined, undefined, preference, 600, history, 500);
+        for (const text of element.querySelectorAll("svg text")) {
+          for (const character of text.textContent ?? "") codepoints.add(character.codePointAt(0)!);
+        }
+      }
+    }
+    return [...codepoints].sort((first, second) => first - second)
+      .map((codepoint) => `U+${codepoint.toString(16).toUpperCase().padStart(4, "0")}`);
+  });
+  const listed = JSON.parse(await readFile("src/notation/musicFont/glyphs.json", "utf8")) as Record<string, string>;
+  // An unlisted glyph would render blank, and an unused one is dead weight.
+  expect(drawn).toEqual(Object.keys(listed).sort());
 });
 
 test("loads a staff renderer with only the music font it draws with", async ({ page }) => {

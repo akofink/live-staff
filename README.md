@@ -79,6 +79,8 @@ Set `VITE_BASE_PATH` only when building for a non-root deployment path.
 ## License
 
 Live Staff is available under the [MIT License](LICENSE).
+The staff music font is a subset of Bravura, renamed Live Staff Music and distributed under the [SIL Open Font License](public/licenses/live-staff-music-OFL.txt).
+To draw a new glyph, add it to `src/notation/musicFont/glyphs.json` and run `uv run scripts/subset-music-font.py`.
 
 ## Contributing and Support
 
