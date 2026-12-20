@@ -972,3 +972,25 @@ test("edits four bounded filters without pointer input and keeps mobile controls
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(page.getByRole("group", { name: /Band-stop/ })).toHaveCount(0);
 });
+
+test("keeps keyboard focus nearby when a control removes or disables itself", async ({ page }) => {
+  await openWithSyntheticTone(page, 220);
+  await page.locator(".preferences > summary").press("Enter");
+  const add = page.getByRole("button", { name: "Add band-stop filter" });
+
+  await add.press("Enter");
+  await page.getByRole("button", { name: "Remove filter" }).press("Enter");
+  await expect(add).toBeFocused();
+
+  await add.press("Enter");
+  await page.getByRole("button", { name: "Reset filters" }).press("Enter");
+  await expect(add).toBeFocused();
+
+  await page.getByRole("button", { name: "Start listening" }).click();
+  const calibrate = page.getByRole("button", { name: /Calibrat/ });
+  await calibrate.press("Enter");
+  await expect(calibrate).toHaveAttribute("aria-disabled", "true");
+  await expect(calibrate).toBeFocused();
+  await expect(page.getByRole("button", { name: "Calibrate room noise" })).toHaveAttribute("aria-disabled", "false");
+  await expect(calibrate).toBeFocused();
+});

@@ -26,12 +26,13 @@ button {
   font-weight: 700;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.65;
 }
 
-button:not(:disabled):hover {
+button:not(:disabled, [aria-disabled="true"]):hover {
   background: #17382b;
 }
 

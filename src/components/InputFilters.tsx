@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { defaultNotch, maximumFilterBands, type InputFilterBand } from "../audio/inputFilterChain";
 
 export function InputFilters({ bands, bypassed, onChange, onBypass }: {
@@ -7,6 +8,18 @@ export function InputFilters({ bands, bypassed, onChange, onBypass }: {
   readonly onBypass: (bypassed: boolean) => void;
 }) {
   const update = (index: number, patch: Partial<InputFilterBand>) => onChange(bands.map((band, candidate) => candidate === index ? { ...band, ...patch } as InputFilterBand : band));
+  // Remove and Reset take their own button away, so hand focus to a control that stays.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusAdd = useRef(false);
+  useEffect(() => {
+    if (!focusAdd.current) return;
+    focusAdd.current = false;
+    addButton.current?.focus();
+  }, [bands]);
+  const removeBands = (remaining: readonly InputFilterBand[]) => {
+    focusAdd.current = true;
+    onChange(remaining);
+  };
   return <fieldset className="input-filters">
     <legend>Input filters</legend>
     <p className="preferences-help">Filters affect pitch detection only. Use narrow cuts and compare often so you do not hide your voice or instrument.</p>
@@ -26,10 +39,10 @@ export function InputFilters({ bands, bypassed, onChange, onBypass }: {
           <input type="range" name={`${band.id}-frequency`} aria-label={`${name} frequency`} min={band.type === "highpass" ? 20 : band.type === "lowpass" ? 8_000 : 40} max={band.type === "highpass" ? 80 : band.type === "lowpass" ? 18_000 : 4_000} step={band.type === "highpass" ? 5 : band.type === "lowpass" ? 1_000 : 1} value={band.frequencyHz} aria-valuetext={`${band.frequencyHz} hertz`} onChange={(event) => update(index, { frequencyHz: Number(event.target.value) })} />
         </label>
         {band.type === "notch" && <><label>Width<select name={`${band.id}-width`} aria-label={`${name} width`} value={band.q} onChange={(event) => update(index, { q: Number(event.target.value) })}><option value="30">Very narrow</option><option value="20">Narrow</option><option value="12">Moderate</option><option value="8">Wider</option></select></label><label>Reduction <output>{band.attenuationDb} dB</output><input type="range" name={`${band.id}-reduction`} aria-label={`${name} reduction`} min="3" max="24" step="3" value={band.attenuationDb} aria-valuetext={`${band.attenuationDb} decibels`} onChange={(event) => update(index, { attenuationDb: Number(event.target.value) })} /></label></>}
-        <button type="button" onClick={() => onChange(bands.filter((_, candidate) => candidate !== index))}>Remove filter</button>
+        <button type="button" onClick={() => removeBands(bands.filter((_, candidate) => candidate !== index))}>Remove filter</button>
       </fieldset>;})}
     </div>
-    <div className="filter-actions"><button type="button" disabled={bands.length >= maximumFilterBands} onClick={() => onChange([...bands, { ...defaultNotch, id: `filter-${Date.now()}` }])}>Add band-stop filter</button><button type="button" disabled={bands.length === 0} onClick={() => onChange([])}>Reset filters</button></div>
+    <div className="filter-actions"><button ref={addButton} type="button" disabled={bands.length >= maximumFilterBands} onClick={() => onChange([...bands, { ...defaultNotch, id: `filter-${Date.now()}` }])}>Add band-stop filter</button><button type="button" disabled={bands.length === 0} onClick={() => removeBands([])}>Reset filters</button></div>
     <details><summary>Why use input filters?</summary><p>Steady noise can come from air systems, lighting, cables, or power supplies. A narrow band-stop removes one noise tone. Rumble and hiss controls can also remove useful musical sound, so leave them off unless needed and compare with bypass.</p></details>
   </fieldset>;
 }

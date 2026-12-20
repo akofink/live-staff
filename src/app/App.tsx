@@ -561,8 +561,11 @@ export function App() {
             }} />
             <button
               type="button"
-              disabled={listeningState !== "listening" || roomCalibrationState === "calibrating"}
+              disabled={listeningState !== "listening"}
+              // Stays focusable while calibrating so keyboard focus is not lost.
+              aria-disabled={roomCalibrationState === "calibrating"}
               onClick={() => {
+                if (roomCalibrationState === "calibrating") return;
                 roomNoiseGate.current.startCalibration();
                 stabilizer.current.reset();
                 setNote(undefined);
