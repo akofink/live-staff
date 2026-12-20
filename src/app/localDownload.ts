@@ -34,6 +34,9 @@ export function browserSaveDependencies(): LocalSaveDependencies {
   };
 }
 
+// Some browsers start the download after click() returns, so the URL must outlive it.
+const revokeDelayMs = 60_000;
+
 function shareFile(file: LocalFile, blob: Blob): File | undefined {
   if (typeof File !== "function") return undefined;
   return new File([blob], file.name, { type: file.type });
@@ -47,7 +50,7 @@ function downloadFile(file: LocalFile, blob: Blob, deps: LocalSaveDependencies):
     anchor.download = file.name;
     deps.click(anchor);
   } finally {
-    deps.revokeObjectURL(url);
+    setTimeout(() => deps.revokeObjectURL(url), revokeDelayMs);
   }
 }
 
