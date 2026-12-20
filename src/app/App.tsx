@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentType } from "react";
 import {
   AudioCaptureError,
   MicrophoneCapture,
@@ -10,6 +10,7 @@ import { InputFilterChain, type InputFilterBand } from "../audio/inputFilterChai
 import { frequencyToNote, type DetectedNote } from "../pitch/note";
 import { NoteStabilizer } from "../pitch/stabilizer";
 import { GrandStaff } from "../components/GrandStaff";
+import { ChunkLoadError } from "../components/ChunkLoadError";
 import { toDisplayPitch } from "../instruments/displayPitch";
 import { coachPitches } from "../instruments/coach";
 import { instruments } from "../instruments/instruments";
@@ -33,10 +34,12 @@ import {
 
 type ListeningState = "idle" | "starting" | "listening" | "interrupted" | "error";
 
-const SignalMonitor = lazy(async () => {
-  const module = await import("../components/SignalMonitor");
-  return { default: module.SignalMonitor };
-});
+type SignalMonitorProps = ComponentProps<typeof import("../components/SignalMonitor").SignalMonitor>;
+
+const SignalMonitor = lazy<ComponentType<SignalMonitorProps>>(() => import("../components/SignalMonitor").then(
+  (module) => ({ default: module.SignalMonitor }),
+  () => ({ default: () => <ChunkLoadError feature="Signal monitor" /> }),
+));
 
 export function App() {
   const [preferences, setPreferences] = useState<Preferences>(() => loadPreferences(getBrowserStorage()));
@@ -52,8 +55,12 @@ export function App() {
   const pitchHistory = useRef(new PitchHistory());
   const historyA4Hz = useRef(preferences.a4Hz);
   const listeningClock = useRef(new ListeningSessionClock());
-  const signalMonitor = useRef<SignalMonitorHandle>(null);
-  const signalMonitorEnabledRef = useRef(false);
+  const attachSignalMonitor = useCallback((monitor: SignalMonitorHandle | null) => {
+    session.current?.setSignalMonitor(
+      monitor ? (frame) => monitor.draw(frame) : undefined,
+      monitor ? isLowPowerSignalMonitor() : undefined,
+    );
+  }, []);
   const roomCalibrationStateRef = useRef<"idle" | "calibrating" | "active">("idle");
   const listeningStateRef = useRef<ListeningState>("idle");
   const operation = useRef(0);
@@ -130,12 +137,6 @@ export function App() {
     if (event.state === "running") {
       if (listeningStateRef.current === "interrupted" && session.current) {
         startListeningClock();
-        if (signalMonitorEnabledRef.current) {
-          session.current.setSignalMonitor(
-            (frame) => signalMonitor.current?.draw(frame),
-            isLowPowerSignalMonitor(),
-          );
-        }
         transition("listening", `Listening locally at ${session.current.sampleRate} Hz.`);
       }
       return;
@@ -262,12 +263,6 @@ export function App() {
         handleLifecycle(startupLifecycleEvent);
         return;
       }
-      if (signalMonitorEnabledRef.current) {
-        session.current.setSignalMonitor(
-          (frame) => signalMonitor.current?.draw(frame),
-          isLowPowerSignalMonitor(),
-        );
-      }
       transition("listening", `Listening locally at ${session.current.sampleRate} Hz.`);
     } catch (error) {
       if (currentOperation !== operation.current || (error instanceof AudioCaptureError && error.code === "start-canceled")) return;
@@ -279,19 +274,6 @@ export function App() {
           : "Live Staff could not start listening.",
       );
     }
-  }
-
-  function toggleSignalMonitor(enabled: boolean) {
-    signalMonitorEnabledRef.current = enabled;
-    if (enabled) {
-      session.current?.setSignalMonitor(
-        (frame) => signalMonitor.current?.draw(frame),
-        isLowPowerSignalMonitor(),
-      );
-    } else {
-      session.current?.setSignalMonitor(undefined);
-    }
-    setSignalMonitorEnabled(enabled);
   }
 
   function updatePreferences(update: Partial<Preferences>) {
@@ -577,7 +559,7 @@ export function App() {
                     type="checkbox"
                     checked={signalMonitorEnabled}
                     aria-describedby="signal-monitor-guidance"
-                    onChange={(event) => toggleSignalMonitor(event.target.checked)}
+                    onChange={(event) => setSignalMonitorEnabled(event.target.checked)}
                   />
                   Show waveform and spectrum
                 </label>
@@ -588,7 +570,7 @@ export function App() {
                   listeningState === "listening"
                     ? (
                         <Suspense fallback={<p className="signal-monitor-empty">Preparing local diagnostics...</p>}>
-                          <SignalMonitor ref={signalMonitor} bands={preferences.inputFilters} bypassed={filterBypass} />
+                          <SignalMonitor ref={attachSignalMonitor} bands={preferences.inputFilters} bypassed={filterBypass} />
                         </Suspense>
                       )
                     : <p className="signal-monitor-empty" role="status">Start listening to inspect the microphone signal.</p>
