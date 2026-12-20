@@ -1,4 +1,4 @@
-import { Accidental, Renderer, Stave, StaveConnector, StaveNote, TickContext } from "vexflow";
+import { Accidental, Renderer, Stave, StaveConnector, StaveNote, TickContext } from "vexflow/bravura";
 import type { AccidentalPreference } from "../instruments/instruments";
 import type { PitchHistoryEvent } from "../pitch/pitchHistory";
 import type { ActiveStaff } from "./staffRouter";

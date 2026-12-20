@@ -11,7 +11,7 @@ const calls = {
   tickX: vi.fn(),
 };
 
-vi.mock("vexflow", () => {
+vi.mock("vexflow/bravura", () => {
   class Renderer {
     static Backends = { SVG: "svg" };
     resize(): void {}

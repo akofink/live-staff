@@ -1090,3 +1090,14 @@ test("starts paused when the page was hidden during the permission prompt", asyn
   await expect(page.locator("#listening-status")).toHaveText("Listening paused while the page was in the background. Resume listening to continue.");
   await expect(page.getByRole("button", { name: "Resume listening" })).toBeVisible();
 });
+
+test("loads a staff renderer with only the music font it draws with", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".staff-graphic svg")).toBeVisible();
+  const bytes = await page.evaluate(() => performance.getEntriesByType("resource")
+    .filter((entry) => /\/vexflowGrandStaffRenderer-[^/]+\.js$/.test(entry.name))
+    .map((entry) => (entry as PerformanceResourceTiming).encodedBodySize));
+  expect(bytes).toHaveLength(1);
+  expect(bytes[0]).toBeGreaterThan(0);
+  expect(bytes[0]).toBeLessThan(500 * 1024);
+});
