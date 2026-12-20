@@ -4,7 +4,8 @@ import type { PitchHistoryEvent } from "../pitch/pitchHistory";
 import type { ActiveStaff } from "./staffRouter";
 import { layoutStaffHistory, type StaffHistoryMark, type StaffHistorySpacing } from "./staffHistoryLayout";
 
-const staffHeight = 190;
+// Leave room below the bass staff for ledger-line pitches down to A1 (55 Hz).
+const staffHeight = 215;
 const staffInset = 28;
 const trebleStaffY = 10;
 const bassStaffY = 92;
