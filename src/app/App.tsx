@@ -45,10 +45,12 @@ export function App() {
   const stabilizer = useRef(new NoteStabilizer());
   const inputFilterChain = useRef(new InputFilterChain());
   const roomNoiseGate = useRef(new RoomNoiseGate());
+  const currentA4Hz = useRef(preferences.a4Hz);
   const inputFilters = useRef(preferences.inputFilters);
   const filtersBypassed = useRef(false);
   const lastDetection = useRef(0);
   const pitchHistory = useRef(new PitchHistory());
+  const historyA4Hz = useRef(preferences.a4Hz);
   const listeningClock = useRef(new ListeningSessionClock());
   const signalMonitor = useRef<SignalMonitorHandle>(null);
   const signalMonitorEnabledRef = useRef(false);
@@ -96,6 +98,7 @@ export function App() {
 
   function resetListeningHistory(timestamp = performance.now()) {
     listeningClock.current.reset(timestamp);
+    historyA4Hz.current = currentA4Hz.current;
     setHistoryEvents(pitchHistory.current.reset());
     setHistoryNowMs(0);
     setNote(undefined);
@@ -217,8 +220,15 @@ export function App() {
             ? "Room noise calibrated locally for this listening session."
             : "The room is already below the detector noise threshold. Calibration is not needed.");
         }
+        const a4Hz = currentA4Hz.current;
+        if (a4Hz !== historyA4Hz.current) {
+          // Keep all notes in the export on the same tuning reference.
+          historyA4Hz.current = a4Hz;
+          stabilizer.current.reset();
+          setHistoryEvents(pitchHistory.current.reset());
+        }
         const stableNote = stabilizer.current.update(
-          estimate ? frequencyToNote(estimate.frequencyHz, preferences.a4Hz) : null,
+          estimate ? frequencyToNote(estimate.frequencyHz, a4Hz) : null,
         );
         const nextHistory = pitchHistory.current.update(stableNote?.midi, timestamp);
         if (nextHistory) {
@@ -279,6 +289,7 @@ export function App() {
   function updatePreferences(update: Partial<Preferences>) {
     const nextPreferences = { ...preferences, ...update };
     setPreferences(nextPreferences);
+    currentA4Hz.current = nextPreferences.a4Hz;
     inputFilters.current = nextPreferences.inputFilters;
     inputFilterChain.current.configure(nextPreferences.inputFilters, filtersBypassed.current);
     setPreferencesMessage(
@@ -321,7 +332,7 @@ export function App() {
       roomCalibrationState,
       filtersBypassed: filterBypass,
       inputFilters: preferences.inputFilters,
-      a4Hz: preferences.a4Hz,
+      a4Hz: historyA4Hz.current,
     });
 
     try {
@@ -508,10 +519,14 @@ export function App() {
                 step={1}
                 value={preferences.a4Hz}
                 aria-label="A4 reference pitch"
+                aria-describedby="a4-reference-guidance"
                 aria-valuetext={`${preferences.a4Hz} hertz`}
                 onChange={(event) => updatePreferences({ a4Hz: Number(event.target.value) })}
               />
             </label>
+            <p id="a4-reference-guidance" className="preferences-help">
+              Retuning while listening clears recent notes.
+            </p>
             <InputFilters bands={preferences.inputFilters} bypassed={filterBypass} onBypass={(bypassed) => {
               filtersBypassed.current = bypassed;
               setFilterBypass(bypassed);
