@@ -47,6 +47,7 @@ The primary control is the only recovery action: it cancels starting, stops list
 Repeated starts share one pending request, and canceling startup invalidates its result so any stream delivered later is stopped before an audio context is created.
 
 Context suspension, page backgrounding, and a device-route notification pause frame and monitor work and reset filter delay, stabilization, and room calibration state.
+Only a context suspension may recover on its own, and hiding the page or changing the input while it is suspended keeps listening paused until Resume.
 Resuming a still-live session reuses its stream and context without another microphone request.
 A track ending, a context closing, or analysis throwing is terminal and releases frame callbacks, event listeners, monitor buffers and callbacks, graph nodes, every track, and the context before offering a fresh user-initiated start.
 Device-change events are advisory because browsers do not expose a consistent route identity; they never trigger microphone permission or reacquisition automatically.

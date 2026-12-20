@@ -76,11 +76,14 @@ export function App() {
   const [exportFormat, setExportFormat] = useState<HistoryExportFormat>("csv");
   const [exportMessage, setExportMessage] = useState("");
 
+  function pauseIfHidden() {
+    if (document.visibilityState === "hidden") session.current?.pause("background");
+  }
+
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden" && listeningStateRef.current === "listening") {
-        session.current?.pause("background");
-      }
+      // Pause an interrupted session too, so a late running event cannot resume it unseen.
+      pauseIfHidden();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
@@ -149,6 +152,8 @@ export function App() {
       if (listeningStateRef.current === "interrupted" && session.current) {
         startListeningClock();
         transition("listening", `Listening locally at ${session.current.sampleRate} Hz.`);
+        // The page may have been hidden while Resume was still pending.
+        pauseIfHidden();
       }
       return;
     }
@@ -280,11 +285,11 @@ export function App() {
       resetListeningHistory();
       if (startupLifecycleEvent && startupLifecycleEvent.state !== "running") {
         handleLifecycle(startupLifecycleEvent);
-        return;
+      } else {
+        transition("listening", `Listening locally at ${session.current.sampleRate} Hz.`);
       }
-      transition("listening", `Listening locally at ${session.current.sampleRate} Hz.`);
       // The visibility change may have arrived while there was no session to pause.
-      if (document.visibilityState === "hidden") session.current.pause("background");
+      pauseIfHidden();
     } catch (error) {
       if (currentOperation !== operation.current || (error instanceof AudioCaptureError && error.code === "start-canceled")) return;
       resetSessionTransients();

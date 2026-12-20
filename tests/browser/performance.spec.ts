@@ -384,6 +384,142 @@ for (const order of ["a device change", "a context suspension"] as const) {
   });
 }
 
+type LifecycleEventName = "hidden" | "device" | "suspended" | "running";
+
+async function openWithLifecycleControls(page: Page) {
+  await page.addInitScript(() => {
+    class CaptureContext extends EventTarget {
+      static current: CaptureContext | undefined;
+      readonly sampleRate = 48_000;
+      state: AudioContextState = "running";
+      constructor() { super(); CaptureContext.current = this; }
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createAnalyser() { return { fftSize: 4_096, getFloatTimeDomainData() {}, disconnect() {} }; }
+      close() { this.state = "closed"; return Promise.resolve(); }
+      resume() {
+        return new Promise<void>((resolve) => {
+          controls.finishResume = () => { this.state = "running"; resolve(); };
+          if (!controls.holdResume) controls.finishResume();
+        });
+      }
+      override addEventListener(type: string, listener: EventListener) {
+        super.addEventListener(type, listener);
+        if (controls.suspendOnListen) this.change("suspended");
+      }
+      change(state: AudioContextState) { this.state = state; this.dispatchEvent(new Event("statechange")); }
+    }
+    let deviceId = "first";
+    const track = Object.assign(new EventTarget(), {
+      readyState: "live" as MediaStreamTrackState,
+      stop() { this.readyState = "ended"; },
+      getSettings: () => ({ deviceId }),
+    });
+    const setVisibility = (value: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    const controls = {
+      holdResume: false,
+      suspendOnListen: false,
+      finishResume: () => {},
+      setVisibility,
+      emit(event: LifecycleEventName) {
+        if (event === "hidden") setVisibility("hidden");
+        else if (event === "device") {
+          deviceId = "second";
+          navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+        } else CaptureContext.current?.change(event);
+      },
+    };
+    Object.assign(window, { lifecycle: controls });
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: CaptureContext });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: () => Promise.resolve({ getTracks: () => [track], getAudioTracks: () => [track] }),
+    });
+  });
+  await page.goto("/");
+}
+
+type LifecycleWindow = typeof window & { lifecycle: {
+  holdResume: boolean;
+  suspendOnListen: boolean;
+  finishResume(): void;
+  setVisibility(value: DocumentVisibilityState): void;
+  emit(event: LifecycleEventName): void;
+} };
+
+const emit = (page: Page, event: LifecycleEventName) =>
+  page.evaluate((name) => (window as LifecycleWindow).lifecycle.emit(name), event);
+
+function orderings(events: readonly LifecycleEventName[]): LifecycleEventName[][] {
+  return events.flatMap((event) => [
+    [event],
+    ...orderings(events.filter((other) => other !== event)).map((rest) => [event, ...rest]),
+  ]);
+}
+
+// Every ordering of every non-empty subset. A hidden page or a changed input stays paused
+// until Resume; only a context suspension may recover through a running event.
+for (const sequence of orderings(["hidden", "device", "suspended", "running"])) {
+  const contextEvents = sequence.filter((event) => event === "suspended" || event === "running");
+  const paused = sequence.includes("hidden") || sequence.includes("device") || contextEvents.at(-1) === "suspended";
+
+  test(`${paused ? "stays paused" : "keeps listening"} after ${sequence.join(", ")}`, async ({ page }) => {
+    await openWithLifecycleControls(page);
+    await page.getByRole("button", { name: "Start listening" }).click();
+    const stop = page.getByRole("button", { name: "Stop listening" });
+    const resume = page.getByRole("button", { name: "Resume listening" });
+    await expect(stop).toBeVisible();
+    for (const event of sequence) await emit(page, event);
+    await expect(stop).toBeVisible();
+    await expect(resume).toBeVisible({ visible: paused });
+    if (!paused) return;
+    await page.evaluate(() => (window as LifecycleWindow).lifecycle.setVisibility("visible"));
+    await resume.click();
+    await expect(resume).toBeHidden();
+  });
+}
+
+test("stays stopped through late lifecycle events", async ({ page }) => {
+  await openWithLifecycleControls(page);
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await page.getByRole("button", { name: "Stop listening" }).click();
+  const start = page.getByRole("button", { name: "Start listening" });
+  await expect(start).toBeVisible();
+  for (const event of ["suspended", "hidden", "device", "running"] as const) await emit(page, event);
+  await expect(start).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resume listening" })).toBeHidden();
+});
+
+for (const reason of ["suspended", "device"] as const) {
+  test(`stays paused when the page is hidden while Resume is pending after ${reason}`, async ({ page }) => {
+    await openWithLifecycleControls(page);
+    await page.getByRole("button", { name: "Start listening" }).click();
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    await emit(page, "suspended");
+    if (reason === "device") await emit(page, "device");
+    const resume = page.getByRole("button", { name: "Resume listening" });
+    await page.evaluate(() => { (window as LifecycleWindow).lifecycle.holdResume = true; });
+    await resume.click();
+    await emit(page, "hidden");
+    await page.evaluate(() => (window as LifecycleWindow).lifecycle.finishResume());
+    await expect(page.locator("#listening-status")).toHaveText("Listening paused while the page was in the background. Resume listening to continue.");
+    await expect(resume).toBeVisible();
+  });
+}
+
+test("stays paused when a hidden page is suspended during startup", async ({ page }) => {
+  await openWithLifecycleControls(page);
+  await emit(page, "hidden");
+  await page.evaluate(() => { (window as LifecycleWindow).lifecycle.suspendOnListen = true; });
+  await page.getByRole("button", { name: "Start listening" }).click();
+  const resume = page.getByRole("button", { name: "Resume listening" });
+  await expect(resume).toBeVisible();
+  await emit(page, "running");
+  await expect(resume).toBeVisible();
+});
+
 test("resumes a suspended context and recovers repeatedly from simulated device loss", async ({ page }) => {
   await page.addInitScript(() => {
     const state = { requests: 0, stops: 0, closes: 0, resumes: 0 };
