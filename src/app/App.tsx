@@ -121,6 +121,11 @@ export function App() {
     pauseListeningClock();
   }
 
+  function endHistoryNote() {
+    // An ended session has no sounding note to export. The displayed history stays frozen as it was.
+    pitchHistory.current.update(undefined, listeningNow());
+  }
+
   function handleLifecycle(event: AudioCaptureLifecycleEvent) {
     if (event.state === "running") {
       if (listeningStateRef.current === "interrupted" && session.current) {
@@ -147,6 +152,7 @@ export function App() {
     }
 
     session.current = undefined;
+    endHistoryNote();
     transition(
       "error",
       event.state === "failed"
@@ -174,6 +180,7 @@ export function App() {
         if (session.current !== interruptedSession) return;
         await capture.current?.stop();
         session.current = undefined;
+        endHistoryNote();
         transition("error", error instanceof AudioCaptureError ? error.message : "Microphone audio could not resume. Try again.");
       }
       return;
@@ -184,6 +191,7 @@ export function App() {
       const activeSession = session.current;
       session.current = undefined;
       resetSessionTransients();
+      endHistoryNote();
       await activeSession.stop();
       transition("idle", "Listening stopped. Microphone resources were released.");
       return;
