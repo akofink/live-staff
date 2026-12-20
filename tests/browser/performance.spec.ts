@@ -486,7 +486,7 @@ test("freezes stopped history across inactive time and clears it after restart",
   await expect(page.getByLabel("Detected pitch").locator(".note-name")).toHaveText("--");
 });
 
-test("exports frozen stabilized history locally after an explicit action", async ({ page }) => {
+test("retunes live and exports frozen history at the reference used to detect it", async ({ page }) => {
   await page.addInitScript(() => {
     class TestAudioContext {
       readonly sampleRate = 44_100;
@@ -524,9 +524,17 @@ test("exports frozen stabilized history locally after an explicit action", async
   await expect(page.getByRole("button", { name: "Export history" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Start listening" }).click();
-  await expect(page.getByLabel("Detected pitch").getByText("A3", { exact: true })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: "Stop listening" }).click();
+  const detectedPitch = page.getByLabel("Detected pitch").locator(".note-name");
+  await expect(detectedPitch).toHaveText("A3", { timeout: 10_000 });
   await page.locator(".preferences > summary").press("Enter");
+  const reference = page.getByRole("slider", { name: "A4 reference pitch" });
+  await reference.press("End");
+  await expect(reference).toHaveValue("466");
+  await expect(detectedPitch).toHaveText("G#3");
+  await page.getByRole("button", { name: "Stop listening" }).click();
+
+  await reference.press("ArrowLeft");
+  await expect(reference).toHaveValue("465");
   await page.getByLabel(/^Instrument/).selectOption("b-flat-trumpet");
   await page.getByLabel("Format").selectOption("csv");
 
@@ -540,8 +548,10 @@ test("exports frozen stabilized history locally after an explicit action", async
   expect(download.suggestedFilename()).toBe("live-staff-pitch-history.csv");
   const contents = await readFile(await download.path(), "utf8");
   expect(contents).toContain("concert_midi,concert_pitch,written_midi,written_pitch");
-  expect(contents).toContain("57,A3,59,B3,");
-  expect(contents).toContain("b-flat-trumpet");
+  const rows = contents.trimEnd().split("\n");
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toMatch(/^56,G#3,58,B-flat3,/);
+  expect(rows[1]).toContain(",b-flat-trumpet,B-flat trumpet,written,466,");
   expect(contents).not.toMatch(/"(?:tempo|bpm|beatsPerMinute|timeSignature)"/);
   await expect(page.getByRole("status").filter({ hasText: "Downloaded to this device. Nothing was uploaded." })).toBeVisible();
   expect(exportRequests).toEqual([]);
