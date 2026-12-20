@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ChunkLoadError } from "./ChunkLoadError";
 import type { AccidentalPreference } from "../instruments/instruments";
 import type { InstrumentDefinition } from "../instruments/instruments";
 import { toDisplayPitch, type PitchRepresentation } from "../instruments/displayPitch";
@@ -31,7 +32,7 @@ interface GrandStaffProps {
 export function GrandStaff({ midi, noteName, accidentalPreference, pitchLabel, loadRenderer, historyEvents, historyNowMs, instrument, pitchDisplay, targetComparison }: GrandStaffProps) {
   const container = useRef<HTMLDivElement>(null);
   const [activeStaff, setActiveStaff] = useState<ActiveStaff | undefined>(undefined);
-  const [rendererLoaded, setRendererLoaded] = useState(false);
+  const [rendererState, setRendererState] = useState<"loading" | "ready" | "failed">("loading");
   const [historySpacing, setHistorySpacing] = useState<StaffHistorySpacing>("event");
 
   useEffect(() => {
@@ -67,7 +68,11 @@ export function GrandStaff({ midi, noteName, accidentalPreference, pitchLabel, l
       observer = new ResizeObserver(render);
       observer.observe(element);
       render();
-      setRendererLoaded(true);
+      setRendererState("ready");
+    }, () => {
+      if (!cancelled) {
+        setRendererState("failed");
+      }
     });
 
     return () => {
@@ -100,7 +105,8 @@ export function GrandStaff({ midi, noteName, accidentalPreference, pitchLabel, l
 
   return (
     <figure className="staff-display" aria-label={description}>
-      <div ref={container} className="staff-graphic" aria-busy={loadRenderer && !rendererLoaded} aria-hidden="true" />
+      <div ref={container} className="staff-graphic" aria-busy={loadRenderer && rendererState === "loading"} aria-hidden="true" />
+      {rendererState === "failed" && <ChunkLoadError feature="Staff notation" />}
       <figcaption>
         <span>{noteName && activeStaffName ? `${pitchLabel}: ${noteName}. ${activeStaffName === "bass" ? "Bass" : "Treble"} staff.` : historyEvents.length > 0 ? "Recent pitch memory." : "Waiting for a stable pitch."}</span>
         <span aria-hidden="true">Past 10s · {spacingCaption} · current</span>

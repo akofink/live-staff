@@ -47,6 +47,51 @@ test("continues working after network loss and leaves reloads to the deployment"
   expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
 });
 
+test("keeps listening when advanced diagnostics cannot load offline", async ({ page }) => {
+  await page.addInitScript(() => {
+    const sourceContext = new AudioContext();
+    const destination = sourceContext.createMediaStreamDestination();
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: () => Promise.resolve(destination.stream),
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.locator(".staff-graphic svg")).toBeVisible();
+  await page.getByRole("button", { name: "Start listening" }).click();
+  const stop = page.getByRole("button", { name: "Stop listening" });
+  await expect(stop).toBeVisible();
+  await page.context().setOffline(true);
+  await page.locator(".preferences > summary").press("Enter");
+  await page.getByText("Advanced diagnostics", { exact: true }).click();
+  const failed = page.waitForEvent("requestfailed", (request) => /\/SignalMonitor-[^/]+\.js$/.test(request.url()));
+  await page.getByLabel("Show waveform and spectrum").check();
+  await failed;
+
+  await expect(page.getByRole("alert").filter({ hasText: "Signal monitor could not load" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reload page" })).toBeVisible();
+  await expect(page.locator(".staff-graphic svg")).toBeVisible();
+  await stop.click();
+  await expect(page.getByRole("button", { name: "Start listening" })).toBeVisible();
+});
+
+test("shows a recoverable staff error when the renderer chunk fails", async ({ page }) => {
+  const rendererChunk = "**/vexflowGrandStaffRenderer-*.js";
+  await page.route(rendererChunk, (route) => route.abort());
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  await page.goto("/");
+
+  await expect(page.getByRole("alert").filter({ hasText: "Staff notation could not load" })).toBeVisible();
+  await expect(page.locator(".staff-graphic")).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByRole("button", { name: "Start listening" })).toBeVisible();
+  await page.unroute(rendererChunk);
+  await page.getByRole("button", { name: "Reload page" }).click();
+  await expect(page.locator(".staff-graphic svg")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("progressively reveals settings and keeps instrument controls available during capture", async ({ page }) => {
   await page.addInitScript(() => {
     const sourceContext = new AudioContext();
