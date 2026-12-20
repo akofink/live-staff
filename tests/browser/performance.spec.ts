@@ -232,13 +232,25 @@ test("detects pitch after canceling two starts while the permission prompt is op
 
 test("can stop a paused microphone session after returning to the page", async ({ page }) => {
   await page.addInitScript(() => {
-    const context = new AudioContext();
-    const { stream } = context.createMediaStreamDestination();
+    const { stream } = new AudioContext().createMediaStreamDestination();
+    class CaptureContext extends EventTarget {
+      static current: CaptureContext | undefined;
+      readonly sampleRate = 48_000;
+      state: AudioContextState = "running";
+      constructor() { super(); CaptureContext.current = this; }
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createAnalyser() { return { fftSize: 4_096, getFloatTimeDomainData() {}, disconnect() {} }; }
+      close() { this.state = "closed"; return Promise.resolve(); }
+    }
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: CaptureContext });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
       configurable: true,
       value: () => Promise.resolve(stream),
     });
-    Object.assign(window, { trackState: () => stream.getAudioTracks()[0].readyState });
+    Object.assign(window, {
+      trackState: () => stream.getAudioTracks()[0].readyState,
+      deliverRunningEvent: () => CaptureContext.current?.dispatchEvent(new Event("statechange")),
+    });
   });
 
   await page.goto("/");
@@ -251,7 +263,12 @@ test("can stop a paused microphone session after returning to the page", async (
       document.dispatchEvent(new Event("visibilitychange"));
     }
   });
-  await expect(page.getByRole("button", { name: "Resume listening" })).toBeVisible();
+  const resume = page.getByRole("button", { name: "Resume listening" });
+  await expect(resume).toBeVisible();
+  // Startup's queued running notification can arrive after a visibility pause.
+  await page.evaluate(() =>
+    (window as typeof window & { deliverRunningEvent(): void }).deliverRunningEvent());
+  await expect(resume).toBeVisible();
   const trackState = () => page.evaluate(() =>
     (window as typeof window & { trackState(): MediaStreamTrackState }).trackState());
   expect(await trackState()).toBe("live");
