@@ -211,6 +211,13 @@ test("resumes a suspended context and recovers repeatedly from simulated device 
     const frozenNotation = await page.locator(".staff-graphic").innerHTML();
     await page.waitForTimeout(200);
     expect(await page.locator(".staff-graphic").innerHTML()).toBe(frozenNotation);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export history" }).click(),
+    ]);
+    const exported = await readFile(await download.path(), "utf8");
+    expect(exported).toContain(",false,concert,");
+    expect(exported).not.toContain(",true,concert,");
     await page.getByRole("button", { name: "Start listening" }).click();
     await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
     await expect(page.getByLabel("Detected pitch").locator(".note-name")).toHaveText("C4", { timeout: 10_000 });
@@ -552,6 +559,7 @@ test("retunes live and exports frozen history at the reference used to detect it
   expect(rows).toHaveLength(2);
   expect(rows[1]).toMatch(/^56,G#3,58,B-flat3,/);
   expect(rows[1]).toContain(",b-flat-trumpet,B-flat trumpet,written,466,");
+  expect(rows[1]).toMatch(/,\d[\d.]*,\d[\d.]*,false,b-flat-trumpet,/);
   expect(contents).not.toMatch(/"(?:tempo|bpm|beatsPerMinute|timeSignature)"/);
   await expect(page.getByRole("status").filter({ hasText: "Downloaded to this device. Nothing was uploaded." })).toBeVisible();
   expect(exportRequests).toEqual([]);
