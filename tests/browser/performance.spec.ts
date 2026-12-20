@@ -994,3 +994,81 @@ test("keeps keyboard focus nearby when a control removes or disables itself", as
   await expect(page.getByRole("button", { name: "Calibrate room noise" })).toHaveAttribute("aria-disabled", "false");
   await expect(calibrate).toBeFocused();
 });
+
+test("reports that a filter change cleared room noise calibration", async ({ page }) => {
+  await openWithSyntheticTone(page, 220);
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await page.locator(".preferences > summary").press("Enter");
+  await page.getByRole("button", { name: "Calibrate room noise" }).click();
+  await page.getByLabel("Bypass all filters").click();
+  await expect(page.locator("#listening-status")).toHaveText("The filter change cleared room noise calibration. Calibrate again if needed.");
+});
+
+test("keeps each filter checkbox on the line of its label", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".preferences > summary").press("Enter");
+  await page.getByRole("button", { name: "Add band-stop filter" }).click();
+  for (const label of await page.locator("label.filter-toggle").all()) {
+    await expect(label).toHaveCSS("display", "flex");
+  }
+});
+
+for (const viewportWidth of [1280, 320]) {
+  test(`keeps spectrum labels from overprinting at ${viewportWidth}px`, async ({ page }) => {
+    await page.setViewportSize({ width: viewportWidth, height: 800 });
+    await page.addInitScript(() => {
+      const sourceContext = new AudioContext();
+      const destination = sourceContext.createMediaStreamDestination();
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        configurable: true,
+        value: () => Promise.resolve(destination.stream),
+      });
+      // The boxes of the labels in the latest spectrum drawing.
+      const boxes: { text: string; left: number; right: number; y: number }[] = [];
+      Object.assign(window, { spectrumLabels: boxes });
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+        if (/^(\d+k|20|50|100|50 Hz|60 Hz)$/.test(text)) {
+          const stale = boxes.findIndex((box) => box.text === text);
+          if (stale !== -1) boxes.splice(stale, 1);
+          boxes.push({ text, left: x, right: x + this.measureText(text).width, y });
+        }
+        fillText.call(this, text, x, y);
+      };
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start listening" }).click();
+    await page.locator(".preferences > summary").press("Enter");
+    await page.getByText("Advanced diagnostics", { exact: true }).click();
+    await page.getByLabel("Show waveform and spectrum").check();
+    const read = () => page.evaluate(() => (window as unknown as { spectrumLabels: { text: string; left: number; right: number; y: number }[] }).spectrumLabels);
+    await expect.poll(async () => (await read()).map((box) => box.text)).toEqual(expect.arrayContaining(["50 Hz", "60 Hz", "20k"]));
+    const boxes = await read();
+    const overlaps = boxes.flatMap((a, index) => boxes.slice(index + 1)
+      .filter((b) => a.y === b.y && a.left < b.right && b.left < a.right)
+      .map((b) => `${a.text} over ${b.text}`));
+    expect(overlaps).toEqual([]);
+  });
+}
+
+test("reserves the staff's space before the renderer arrives on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/vexflowGrandStaffRenderer-*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const noteTop = () => page.locator(".note-display").evaluate((element) => element.getBoundingClientRect().top);
+  const before = await noteTop();
+  release();
+  await expect(page.locator(".staff-graphic svg")).toBeVisible();
+  expect(Math.abs(await noteTop() - before)).toBeLessThanOrEqual(1);
+});
+
+test("loads without a failed request", async ({ page }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="icon"]').getAttribute("href", { timeout: 1_000 });
+  expect((await page.request.get(new URL(href!, page.url()).href)).headers()["content-type"]).toBe("image/svg+xml");
+});

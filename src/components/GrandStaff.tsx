@@ -105,7 +105,7 @@ export function GrandStaff({ midi, noteName, accidentalPreference, pitchLabel, l
 
   return (
     <figure className="staff-display" aria-label={description}>
-      <div ref={container} className="staff-graphic" aria-busy={loadRenderer && rendererState === "loading"} aria-hidden="true" />
+      <div ref={container} className="staff-graphic" hidden={rendererState === "failed"} aria-busy={loadRenderer && rendererState === "loading"} aria-hidden="true" />
       {rendererState === "failed" && <ChunkLoadError feature="Staff notation" />}
       <figcaption>
         <span>{noteName && activeStaffName ? `${pitchLabel}: ${noteName}. ${activeStaffName === "bass" ? "Bass" : "Treble"} staff.` : historyEvents.length > 0 ? "Recent pitch memory." : "Waiting for a stable pitch."}</span>

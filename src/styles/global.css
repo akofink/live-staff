@@ -313,7 +313,7 @@ h2 {
   min-height: 2.75rem;
 }
 
-.filter-toggle {
+.preferences .filter-toggle {
   display: flex;
   align-items: center;
   min-height: 2.75rem;
@@ -409,6 +409,11 @@ h2 {
   width: 100%;
   min-width: 0;
   overflow: hidden;
+}
+
+/* The renderer's staff height, held while it loads so the page does not jump. */
+.staff-graphic {
+  min-height: 215px;
 }
 
 .staff-graphic svg {

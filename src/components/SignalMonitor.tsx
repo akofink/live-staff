@@ -85,9 +85,15 @@ function drawSpectrum(canvas: HTMLCanvasElement | null, frame: SignalMonitorFram
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#5c5548";
   context.font = `${11 * Math.min(devicePixelRatio, 2)}px ui-monospace`;
-  for (const frequency of [20, 50, 100, 1_000, 10_000, 20_000]) {
-    const x = frequencyToLogPosition(frequency) * canvas.width;
-    context.fillText(frequency >= 1_000 ? `${frequency / 1_000}k` : `${frequency}`, Math.min(x + 2, canvas.width - 28), canvas.height - 4);
+  // Right to left, so a narrow canvas drops the label that would collide, not the end of the range.
+  let nextLabelLeft = canvas.width;
+  for (const frequency of [20_000, 10_000, 1_000, 100, 50, 20]) {
+    const label = frequency >= 1_000 ? `${frequency / 1_000}k` : `${frequency}`;
+    const { width } = context.measureText(label);
+    const x = Math.min(frequencyToLogPosition(frequency) * canvas.width + 2, canvas.width - width - 2);
+    if (x + width > nextLabelLeft) continue;
+    context.fillText(label, x, canvas.height - 4);
+    nextLabelLeft = x;
   }
   for (const decibels of [-90, -60, -30]) {
     const y = (1 - (decibels - frame.minDecibels) / (frame.maxDecibels - frame.minDecibels)) * canvas.height;
@@ -110,13 +116,14 @@ function drawSpectrum(canvas: HTMLCanvasElement | null, frame: SignalMonitorFram
   context.strokeStyle = "#b15a23";
   context.fillStyle = "#7a3515";
   context.font = `${12 * Math.min(devicePixelRatio, 2)}px ui-monospace`;
-  for (const frequency of [50, 60]) {
+  // 50 and 60 Hz sit too close to label on one line.
+  for (const [line, frequency] of [50, 60].entries()) {
     const x = frequencyToLogPosition(frequency) * canvas.width;
     context.beginPath();
     context.moveTo(x, 0);
     context.lineTo(x, canvas.height);
     context.stroke();
-    context.fillText(`${frequency} Hz`, x + 4, 14 * Math.min(devicePixelRatio, 2));
+    context.fillText(`${frequency} Hz`, x + 4, 14 * (line + 1) * Math.min(devicePixelRatio, 2));
   }
   context.setLineDash([]);
   context.strokeStyle = "#d07820";
