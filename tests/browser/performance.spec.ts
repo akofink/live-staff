@@ -596,6 +596,33 @@ test("compares a saved target written pitch derived from concert pitch on a phon
   await expect(page.getByLabel("Compare with target instrument")).toHaveValue("f-horn");
 });
 
+test("advances completed proportional history while holding the next note", async ({ page }) => {
+  await page.clock.install();
+  await openWithSyntheticTone(page, 220);
+  await page.getByRole("radio", { name: "Proportional time" }).check();
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await expect(page.locator(".note-name")).toHaveText("A3");
+  await page.evaluate(() => {
+    (window as Window & { syntheticTone: { hz: number } }).syntheticTone.hz = 330;
+  });
+  await expect(page.locator(".note-name")).toHaveText("E4");
+  const completed = page.locator(".vf-staff-note-history");
+  await expect(completed).toHaveCount(1);
+  const readHistory = async () => {
+    const spoken = await page.locator("figcaption .visually-hidden").textContent();
+    return {
+      x: Number(await completed.getAttribute("data-note-x")),
+      age: Number(spoken?.match(/A3, bass staff, about (\d+) seconds old/)?.[1]),
+    };
+  };
+  const first = await readHistory();
+  await page.clock.runFor(3_000);
+  const later = await readHistory();
+  expect(later.x).toBeLessThan(first.x);
+  expect(later.age).toBeGreaterThan(first.age);
+  await expect(page.locator(".note-name")).toHaveText("E4");
+});
+
 test("freezes stopped history across inactive time and clears it after restart", async ({ page }) => {
   await page.addInitScript(() => {
     class TestAudioContext {
