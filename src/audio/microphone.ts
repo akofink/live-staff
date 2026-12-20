@@ -136,7 +136,7 @@ export class MicrophoneCapture {
 
       let frameHandle: number | undefined;
       let stopped = false;
-      let paused = false;
+      let pauseReason: "background" | "route-change" | "audio-context" | undefined;
       let monitorHandler: SignalMonitorFrameHandler | undefined;
       let monitorIntervalMs = 1_000 / signalMonitorFps;
       let lastMonitorTimestamp = -Infinity;
@@ -151,7 +151,6 @@ export class MicrophoneCapture {
       const cleanup = async () => {
         if (stopped) return;
         stopped = true;
-        paused = true;
         monitorHandler = undefined;
         spectrum = undefined;
         removeListeners();
@@ -181,7 +180,8 @@ export class MicrophoneCapture {
         } else if (activeAudioContext.state === "suspended" || String(activeAudioContext.state) === "interrupted") {
           pause("audio-context");
         } else if (activeAudioContext.state === "running") {
-          paused = false;
+          if (pauseReason && pauseReason !== "audio-context") return;
+          pauseReason = undefined;
           scheduleFrame();
           onLifecycle({ state: "running" });
         }
@@ -197,7 +197,7 @@ export class MicrophoneCapture {
         }
       };
       function scheduleFrame() {
-        if (!stopped && !paused && frameHandle === undefined) {
+        if (!stopped && !pauseReason && frameHandle === undefined) {
           frameHandle = requestFrame(readFrame);
         }
       }
@@ -206,7 +206,7 @@ export class MicrophoneCapture {
       function readFrame(timestamp: number) {
         frameHandle = undefined;
         if (stopped) return;
-        if (!paused && activeAudioContext.state === "running") {
+        if (!pauseReason && activeAudioContext.state === "running") {
           try {
             activeAnalyser.getFloatTimeDomainData(frame);
             onFrame(frame.slice());
@@ -231,9 +231,9 @@ export class MicrophoneCapture {
         }
         scheduleFrame();
       }
-      function pause(reason: "background" | "route-change" | "audio-context") {
-        if (stopped || paused) return;
-        paused = true;
+      function pause(reason: NonNullable<typeof pauseReason>) {
+        if (stopped || pauseReason) return;
+        pauseReason = reason;
         if (frameHandle !== undefined) {
           cancelFrame(frameHandle);
           frameHandle = undefined;
@@ -255,7 +255,7 @@ export class MicrophoneCapture {
           try {
             if (activeAudioContext.state !== "running") await activeAudioContext.resume();
             if (activeAudioContext.state !== "running") throw new Error("Audio context did not resume.");
-            paused = false;
+            pauseReason = undefined;
             scheduleFrame();
             onLifecycle({ state: "running" });
           } catch {
