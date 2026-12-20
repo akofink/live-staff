@@ -1,5 +1,58 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function openWithSyntheticTone(page: Page, initialHz: number) {
+  await page.addInitScript((hz) => {
+    const input = { hz };
+    class TestAudioContext {
+      readonly sampleRate = 48_000;
+      readonly state = "running";
+      createMediaStreamSource() {
+        return { connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        let sample = 0;
+        return {
+          fftSize: 0,
+          disconnect() {},
+          getFloatTimeDomainData(frame: Float32Array) {
+            for (let i = 0; i < frame.length; i += 1) {
+              frame[i] = 0.5 * Math.sin((2 * Math.PI * input.hz * (sample + i)) / 48_000);
+            }
+            sample += frame.length;
+          },
+        };
+      }
+      close() { return Promise.resolve(); }
+    }
+    Object.defineProperty(window, "syntheticTone", { value: input });
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: TestAudioContext });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: () => Promise.resolve({ getTracks: () => [] }),
+    });
+  }, initialHz);
+  await page.goto("/");
+}
+
+for (const { hz, note } of [{ hz: 73.42, note: "D2" }, { hz: 65.41, note: "C2" }, { hz: 58.27, note: "A#1" }]) {
+  test(`keeps ${note} inside the grand staff viewport`, async ({ page }) => {
+    await openWithSyntheticTone(page, hz);
+    await page.getByRole("button", { name: "Start listening" }).click();
+    await expect(page.locator(".note-name")).toHaveText(note);
+    const svg = page.locator(".staff-graphic svg");
+    const notehead = ".vf-staff-note-current .vf-notehead text";
+    await expect(svg.locator(notehead).first()).toBeAttached();
+    const { center, height } = await svg.evaluate((element: SVGSVGElement, selector) => {
+      const viewBox = element.viewBox.baseVal;
+      const head = element.querySelector<SVGTextElement>(selector)!;
+      return { center: head.y.baseVal.getItem(0).value - viewBox.y, height: viewBox.height };
+    }, notehead);
+    // VexFlow positions this roughly 10-unit notehead by its center.
+    expect(center - 5).toBeGreaterThanOrEqual(0);
+    expect(center + 5).toBeLessThanOrEqual(height);
+  });
+}
 
 test("continues working after network loss and leaves reloads to the deployment", async ({ page }) => {
   await page.addInitScript(() => {
