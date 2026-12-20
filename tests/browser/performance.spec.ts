@@ -396,9 +396,11 @@ test("resumes a suspended context and recovers repeatedly from simulated device 
   for (const expectedRequests of [2, 3]) {
     await page.evaluate(() => (window as typeof window & { endTrack(): void }).endTrack());
     await expect(page.getByText("The microphone disconnected. Connect it and try again.")).toBeVisible();
-    const frozenNotation = await page.locator(".staff-graphic").innerHTML();
+    // A redraw of the same notation gets new generated ids.
+    const notation = async () => (await page.locator(".staff-graphic").innerHTML()).replace(/ id="vf-[^"]*"/g, "");
+    const frozenNotation = await notation();
     await page.waitForTimeout(200);
-    expect(await page.locator(".staff-graphic").innerHTML()).toBe(frozenNotation);
+    expect(await notation()).toBe(frozenNotation);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export history" }).click(),
@@ -969,4 +971,26 @@ test("edits four bounded filters without pointer input and keeps mobile controls
   expect(touchHeight).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(page.getByRole("group", { name: /Band-stop/ })).toHaveCount(0);
+});
+
+test("keeps keyboard focus nearby when a control removes or disables itself", async ({ page }) => {
+  await openWithSyntheticTone(page, 220);
+  await page.locator(".preferences > summary").press("Enter");
+  const add = page.getByRole("button", { name: "Add band-stop filter" });
+
+  await add.press("Enter");
+  await page.getByRole("button", { name: "Remove filter" }).press("Enter");
+  await expect(add).toBeFocused();
+
+  await add.press("Enter");
+  await page.getByRole("button", { name: "Reset filters" }).press("Enter");
+  await expect(add).toBeFocused();
+
+  await page.getByRole("button", { name: "Start listening" }).click();
+  const calibrate = page.getByRole("button", { name: /Calibrat/ });
+  await calibrate.press("Enter");
+  await expect(calibrate).toHaveAttribute("aria-disabled", "true");
+  await expect(calibrate).toBeFocused();
+  await expect(page.getByRole("button", { name: "Calibrate room noise" })).toHaveAttribute("aria-disabled", "false");
+  await expect(calibrate).toBeFocused();
 });
