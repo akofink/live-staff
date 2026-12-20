@@ -597,6 +597,12 @@ h2 {
   writing-mode: vertical-rl;
 }
 
+.listening-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
 .listening-control button {
   display: inline-flex;
   align-items: center;

@@ -66,9 +66,13 @@ export class MicrophoneCapture {
     if (this.#pendingStart) {
       if (this.#pendingGeneration === this.#generation) return this.#pendingStart;
       if (!this.#queuedStart) {
+        const generation = this.#generation;
         const queued = this.#pendingStart
           .catch(() => undefined)
-          .then(() => this.start(onFrame, onLifecycle));
+          .then(() => {
+            this.#assertCurrent(generation);
+            return this.start(onFrame, onLifecycle);
+          });
         this.#queuedStart = queued;
         void queued.finally(() => {
           if (this.#queuedStart === queued) this.#queuedStart = undefined;
@@ -290,6 +294,7 @@ export class MicrophoneCapture {
 
   async stop(): Promise<void> {
     this.#generation += 1;
+    this.#queuedStart = undefined;
     const active = this.#activeSession;
     this.#activeSession = undefined;
     await active?.stop();

@@ -159,7 +159,7 @@ test("keeps instrument settings available after microphone startup fails", async
   await expect(page.getByRole("group", { name: "Input filters" })).toBeVisible();
 });
 
-test("cancels pending microphone startup and releases the late stream without a duplicate request", async ({ page }) => {
+test("cancels queued microphone startup and releases the late stream without a duplicate request", async ({ page }) => {
   await page.addInitScript(() => {
     const state = { requests: 0, stops: 0 };
     let resolveRequest: ((stream: MediaStream) => void) | undefined;
@@ -182,10 +182,83 @@ test("cancels pending microphone startup and releases the late stream without a 
   await page.getByRole("button", { name: "Start listening" }).click();
   await expect(page.getByRole("button", { name: "Cancel starting" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel starting" }).click();
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await page.getByRole("button", { name: "Cancel starting" }).click();
   await expect(page.getByText("Microphone startup canceled. No audio session is active.")).toBeVisible();
-  await page.evaluate(() => (window as typeof window & { resolveCanceledRequest(): void }).resolveCanceledRequest());
+  await page.evaluate(async () => {
+    (window as typeof window & { resolveCanceledRequest(): void }).resolveCanceledRequest();
+    // Drain the permission response and any queued start before checking the request count.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
   await expect.poll(() => page.evaluate(() => (window as typeof window & { lifecycleState: { stops: number } }).lifecycleState.stops)).toBe(1);
   expect(await page.evaluate(() => (window as typeof window & { lifecycleState: { requests: number } }).lifecycleState.requests)).toBe(1);
+});
+
+test("detects pitch after canceling two starts while the permission prompt is open", async ({ page }) => {
+  await page.addInitScript(() => {
+    let requests = 0;
+    let releasePermission!: () => void;
+    const permission = new Promise<void>((resolve) => { releasePermission = resolve; });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: async () => {
+        requests += 1;
+        await permission;
+        const context = new AudioContext({ sampleRate: 48_000 });
+        const destination = context.createMediaStreamDestination();
+        const tone = context.createOscillator();
+        tone.frequency.value = 220;
+        tone.connect(destination);
+        tone.start();
+        await context.resume();
+        return destination.stream;
+      },
+    });
+    Object.assign(window, { releasePermission, microphoneRequests: () => requests });
+  });
+
+  await page.goto("/");
+  for (const name of ["Start listening", "Cancel starting", "Start listening", "Cancel starting", "Start listening"]) {
+    await page.getByRole("button", { name }).click();
+  }
+  await page.evaluate(() => {
+    const microphone = window as typeof window & { releasePermission(): void; microphoneRequests(): number };
+    if (microphone.microphoneRequests() !== 1) throw new Error("Expected one pending microphone request");
+    microphone.releasePermission();
+  });
+  await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+  await expect(page.getByLabel("Detected pitch").locator(".note-name")).toHaveText("A3");
+});
+
+test("can stop a paused microphone session after returning to the page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const context = new AudioContext();
+    const { stream } = context.createMediaStreamDestination();
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: () => Promise.resolve(stream),
+    });
+    Object.assign(window, { trackState: () => stream.getAudioTracks()[0].readyState });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start listening" }).click();
+  const stop = page.getByRole("button", { name: "Stop listening" });
+  await expect(stop).toBeVisible();
+  await page.evaluate(() => {
+    for (const value of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  await expect(page.getByRole("button", { name: "Resume listening" })).toBeVisible();
+  const trackState = () => page.evaluate(() =>
+    (window as typeof window & { trackState(): MediaStreamTrackState }).trackState());
+  expect(await trackState()).toBe("live");
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(page.getByRole("button", { name: "Start listening" })).toBeVisible();
+  expect(await trackState()).toBe("ended");
 });
 
 test("resumes a suspended context and recovers repeatedly from simulated device loss", async ({ page }) => {
