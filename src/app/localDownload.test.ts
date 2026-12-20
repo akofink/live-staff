@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveLocalTextFile } from "./localDownload";
 
 const file = {
@@ -8,6 +8,13 @@ const file = {
 };
 
 describe("saveLocalTextFile", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("downloads a local blob and never uses a network URL", async () => {
     const anchor = { href: "", download: "" };
     const createObjectURL = vi.fn(() => "blob:local-history");
@@ -26,7 +33,10 @@ describe("saveLocalTextFile", () => {
     expect(anchor.download).toBe(file.name);
     expect(anchor.href).toBe("blob:local-history");
     expect(click).toHaveBeenCalledOnce();
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:local-history");
+    // The browser may read the blob after click() returns.
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:local-history");
   });
 
   it("shares a local file when the browser accepts file shares", async () => {
