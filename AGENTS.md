@@ -75,6 +75,7 @@ Say what is still rough instead of inventing a compliance program around it.
 
 ## Delivery And Cleanup
 
+- The maintainer authorizes agents to push, open pull requests, and merge `live-staff` changes.
 - Before reporting that completed work lacks a pull request, inspect open and closed pull requests, `origin/main`, and recent workflow runs.
 - Keep the worktree available through pull-request checks and merge.
 - For a user-visible behavior change, a quick look at `https://live-staff.akofink.com/` after deploy is useful when practical.
