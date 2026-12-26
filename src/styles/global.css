@@ -413,7 +413,7 @@ h2 {
 
 /* The renderer's staff height, held while it loads so the page does not jump. */
 .staff-graphic {
-  min-height: 215px;
+  min-height: 245px;
 }
 
 .staff-graphic svg {
@@ -742,6 +742,15 @@ h2 {
 
   .note-details {
     margin-top: 0.25rem;
+  }
+
+  /* The staff's own headroom spaces it, which keeps settings on the first screen. */
+  .staff-display {
+    padding: 0;
+  }
+
+  .history-spacing {
+    margin-top: 0;
   }
 
   .staff-display figcaption {

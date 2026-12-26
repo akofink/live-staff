@@ -129,7 +129,7 @@ describe("renderGrandStaff", () => {
   it("draws an empty persistent grand staff without note marks", () => {
     renderGrandStaff(element(), undefined, undefined, "sharp", 400);
 
-    expect(calls.stave.mock.calls).toEqual([[28, 10, 360], [28, 92, 360]]);
+    expect(calls.stave.mock.calls).toEqual([[28, 31, 360], [28, 113, 360]]);
     expect(calls.drawNote).not.toHaveBeenCalled();
   });
 
