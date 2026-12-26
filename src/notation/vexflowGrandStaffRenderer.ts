@@ -7,11 +7,12 @@ import { layoutStaffHistory, type StaffHistoryMark, type StaffHistorySpacing } f
 
 export { musicFontReady };
 
-// Leave room below the bass staff for ledger-line pitches down to A1 (55 Hz).
-const staffHeight = 215;
+// Fixed headroom for ledger-line notes and their accidentals, from G#1 below the bass staff
+// to C7 above the treble staff, so the view never moves as notes come and go.
+const staffHeight = 245;
 const staffInset = 28;
-const trebleStaffY = 10;
-const bassStaffY = 92;
+const trebleStaffY = 31;
+const bassStaffY = 113;
 const noteAreaInset = 68;
 const currentNoteEndInset = 34;
 const currentLaneWidth = 58;

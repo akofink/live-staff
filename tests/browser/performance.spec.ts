@@ -36,6 +36,49 @@ async function openWithSyntheticTone(page: Page, initialHz: number) {
   await page.goto("/");
 }
 
+/** Measures the painted extent of note heads and accidentals; SVG boxes report the whole font line. */
+async function expectNoteInkInside(page: Page, group: string) {
+  await expect(page.locator(`.staff-graphic ${group} text`).first()).toBeAttached();
+  const { top, bottom, height } = await page.locator(".staff-graphic svg").evaluate((element: SVGSVGElement, selector) => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    const extents = Array.from(element.querySelectorAll<SVGTextElement>(`${selector} text`), (glyph) => {
+      const style = getComputedStyle(glyph);
+      context.font = `${style.fontSize} ${style.fontFamily}`;
+      const ink = context.measureText(glyph.textContent!);
+      const y = glyph.y.baseVal.getItem(0).value - element.viewBox.baseVal.y;
+      return [y - ink.actualBoundingBoxAscent, y + ink.actualBoundingBoxDescent];
+    });
+    return {
+      top: Math.min(...extents.map(([edge]) => edge)),
+      bottom: Math.max(...extents.map(([, edge]) => edge)),
+      height: element.viewBox.baseVal.height,
+    };
+  }, group);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(height);
+}
+
+// Both ends of what can be drawn: the detector limits, moved by A4 and by written transposition.
+for (const { label, hz, a4Hz, instrument, note } of [
+  { label: "high written note", hz: 987.77, a4Hz: 440, instrument: "e-flat-alto-saxophone", note: "A-flat6" },
+  { label: "lowest note", hz: 55, a4Hz: 466, instrument: "concert", note: "G#1" },
+]) {
+  test(`keeps the ${label} (${note}) inside the staff, now and in history`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await openWithSyntheticTone(page, hz);
+    await page.locator(".preferences > summary").press("Enter");
+    await page.getByLabel(/^Instrument/).selectOption(instrument);
+    await page.getByLabel("A4 reference pitch").fill(`${a4Hz}`);
+    await page.getByRole("button", { name: "Start listening" }).click();
+    await expect(page.locator(".note-name")).toHaveText(note);
+    await expectNoteInkInside(page, ".vf-staff-note-current");
+
+    await page.evaluate(() => { (window as unknown as { syntheticTone: { hz: number } }).syntheticTone.hz = 440; });
+    await expect(page.locator(".vf-staff-note-history")).not.toHaveCount(0);
+    await expectNoteInkInside(page, ".vf-staff-note-history");
+  });
+}
+
 for (const { hz, note } of [{ hz: 73.42, note: "D2" }, { hz: 65.41, note: "C2" }, { hz: 58.27, note: "A#1" }]) {
   test(`keeps ${note} inside the grand staff viewport`, async ({ page }) => {
     await openWithSyntheticTone(page, hz);
