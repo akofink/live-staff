@@ -8,7 +8,7 @@
     "evidence:attended": "VITE_BUILD_SHA=$(git rev-parse HEAD) vite --host 0.0.0.0 --open /release-evidence.html",
     "build": "tsc -b && vite build && npm run check:performance-budget",
     "check:performance-budget": "node scripts/check-performance-budget.mjs",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "test": "vitest run --exclude 'tests/browser/**' --exclude 'scripts/**/*.test.mjs'",
     "test:privacy": "node --test scripts/verify-privacy.test.mjs",
     "test:fixture-manifest": "node --test scripts/validate-fixture-manifest.test.mjs scripts/fixture-asset-stats.test.mjs",
@@ -29,17 +29,12 @@
     "vite": "latest"
   },
   "devDependencies": {
-    "@eslint/js": "latest",
     "@playwright/test": "^1.66.1",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
-    "eslint": "latest",
-    "eslint-plugin-react-hooks": "latest",
-    "eslint-plugin-react-refresh": "latest",
-    "globals": "latest",
+    "oxlint": "latest",
     "typescript": "latest",
-    "typescript-eslint": "latest",
     "vitest": "latest"
   }
 }

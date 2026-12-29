@@ -36,6 +36,18 @@ async function openWithSyntheticTone(page: Page, initialHz: number) {
   await page.goto("/");
 }
 
+async function openWithSilentStream(page: Page) {
+  await page.addInitScript(() => {
+    const sourceContext = new AudioContext();
+    const destination = sourceContext.createMediaStreamDestination();
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: () => Promise.resolve(destination.stream),
+    });
+  });
+  await page.goto("/");
+}
+
 /** Measures the painted extent of note heads and accidentals; SVG boxes report the whole font line. */
 async function expectNoteInkInside(page: Page, group: string) {
   await expect(page.locator(`.staff-graphic ${group} text`).first()).toBeAttached();
@@ -145,16 +157,7 @@ test("continues working after network loss and leaves reloads to the deployment"
 });
 
 test("keeps listening when advanced diagnostics cannot load offline", async ({ page }) => {
-  await page.addInitScript(() => {
-    const sourceContext = new AudioContext();
-    const destination = sourceContext.createMediaStreamDestination();
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
-      configurable: true,
-      value: () => Promise.resolve(destination.stream),
-    });
-  });
-
-  await page.goto("/");
+  await openWithSilentStream(page);
   await expect(page.locator(".staff-graphic svg")).toBeVisible();
   await page.getByRole("button", { name: "Start listening" }).click();
   const stop = page.getByRole("button", { name: "Stop listening" });
@@ -171,6 +174,35 @@ test("keeps listening when advanced diagnostics cannot load offline", async ({ p
   await expect(page.locator(".staff-graphic svg")).toBeVisible();
   await stop.click();
   await expect(page.getByRole("button", { name: "Start listening" })).toBeVisible();
+});
+
+test("draws the signal monitor response from the current filters and bypass state", async ({ page }) => {
+  await openWithSilentStream(page);
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await page.locator(".preferences > summary").press("Enter");
+  await page.getByText("Advanced diagnostics", { exact: true }).click();
+  await page.getByLabel("Show waveform and spectrum").check();
+  const spectrum = page.locator(".signal-monitor-charts canvas").nth(1);
+  // How far down the chart the amber response line reaches, or -1 before it is drawn.
+  const responseDepth = () => spectrum.evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let lowest = -1;
+    for (let i = 0; i < data.length; i += 4) {
+      if (Math.abs(data[i] - 208) < 8 && Math.abs(data[i + 1] - 120) < 8 && Math.abs(data[i + 2] - 32) < 8) {
+        lowest = Math.floor(i / 4 / canvas.width) / canvas.height;
+      }
+    }
+    return lowest;
+  });
+  await expect.poll(responseDepth).toBeGreaterThanOrEqual(0);
+  expect(await responseDepth()).toBeLessThan(0.1);
+
+  await page.getByRole("button", { name: "Add band-stop filter" }).click();
+  await expect.poll(responseDepth).toBeGreaterThan(0.25);
+  await page.getByLabel("Bypass all filters").check();
+  await expect.poll(responseDepth).toBeLessThan(0.1);
+  await page.getByLabel("Bypass all filters").uncheck();
+  await expect.poll(responseDepth).toBeGreaterThan(0.25);
 });
 
 test("shows a recoverable staff error when the renderer chunk fails", async ({ page }) => {
