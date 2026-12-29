@@ -49,7 +49,7 @@
         "no-unused-labels": "error",
         "no-unused-private-class-members": "error",
         // Oxlint skips names starting with "_" by default; "$^" matches no name.
-        "no-unused-vars": ["error", { "argsIgnorePattern": "$^", "varsIgnorePattern": "$^", "caughtErrorsIgnorePattern": "$^" }],
+        "no-unused-vars": ["error", { "argsIgnorePattern": "$^", "varsIgnorePattern": "$^", "caughtErrorsIgnorePattern": "$^", "reportVarsOnlyUsedAsTypes": true }],
         "no-useless-backreference": "error",
         "no-useless-catch": "error",
         "no-useless-escape": "error",
