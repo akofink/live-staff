@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from "react";
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { filterResponseDb, type InputFilterBand } from "../audio/inputFilterChain";
 import {
   frequencyToLogPosition,
@@ -15,7 +15,9 @@ export const SignalMonitor = forwardRef<SignalMonitorHandle, { readonly bands: r
   const spectrumCanvas = useRef<HTMLCanvasElement>(null);
   const level = useRef<HTMLOutputElement>(null);
   const response = useRef({ bands, bypassed });
-  response.current = { bands, bypassed };
+  useLayoutEffect(() => {
+    response.current = { bands, bypassed };
+  }, [bands, bypassed]);
 
   useImperativeHandle(ref, () => ({
     draw(frame) {
